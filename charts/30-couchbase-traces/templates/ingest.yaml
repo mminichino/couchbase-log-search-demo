@@ -1,0 +1,94 @@
+{{- if .Values.ingest.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cbt-ingest
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-ingest
+spec:
+  replicas: {{ .Values.ingest.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cbt-ingest
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "couchbase-traces.labels" . | nindent 8 }}
+        app.kubernetes.io/component: cbt-ingest
+    spec:
+      containers:
+        - name: ingest
+          image: {{ include "couchbase-traces.image" (dict "root" . "image" .Values.ingest.image) | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: {{ .Values.ingest.port | default 4320 }}
+          env:
+            - name: CBT_INGEST_PORT
+              value: {{ .Values.ingest.port | default 4320 | toString | quote }}
+            - name: CBT_COUCHBASE_CONNSTR
+              value: {{ .Values.couchbase.connStr | quote }}
+            - name: CBT_COUCHBASE_BUCKET
+              value: {{ .Values.couchbase.otelBucket | default "otel" | quote }}
+            - name: CBT_COUCHBASE_SCOPE
+              value: {{ .Values.couchbase.otelScope | default "default" | quote }}
+            - name: CBT_COUCHBASE_INGEST_USER
+              value: {{ .Values.couchbase.ingestUser | default "cbt-ingest" | quote }}
+            - name: CBT_COUCHBASE_INGEST_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.couchbase.ingestPasswordSecret }}
+                  key: password
+            - name: CBT_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.ingestTokenSecret }}
+                  key: {{ .Values.secrets.ingestTokenKey | default "token" }}
+            - name: CBT_LOGS_TTL
+              value: {{ .Values.ingest.logsTtl | default "24h" | quote }}
+            - name: CBT_TRACES_TTL
+              value: {{ .Values.ingest.tracesTtl | default "24h" | quote }}
+            - name: CBT_METRICS_TTL
+              value: {{ .Values.ingest.metricsTtl | default "24h" | quote }}
+            - name: CBT_SESSIONS_TTL
+              value: {{ .Values.ingest.sessionsTtl | default "24h" | quote }}
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "fetch('http://127.0.0.1:{{ .Values.ingest.port | default 4320 }}/health',{headers:{Authorization:'Bearer '+process.env.CBT_INGEST_TOKEN}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - "fetch('http://127.0.0.1:{{ .Values.ingest.port | default 4320 }}/health',{headers:{Authorization:'Bearer '+process.env.CBT_INGEST_TOKEN}}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.ingest.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cbt-ingest
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-ingest
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: cbt-ingest
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ .Values.ingest.port | default 4320 }}
+      targetPort: http
+{{- end }}

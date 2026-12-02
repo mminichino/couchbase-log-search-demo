@@ -69,7 +69,7 @@ grafana:
   enabled: true
   image: grafana-couchbase:12.4.15-cb1.2.1
   port: 3000
-  # Public hostname you control. Point DNS at the HAProxy LoadBalancer IP (shared with Discover).
+  # Public hostname you control. Point DNS at the HAProxy LoadBalancer IP (shared with Couchbase Traces).
   # Prefer a name that cannot collide with any existing monitoring Grafana
   # (e.g. logdemo-grafana.<your-domain>, not bare grafana.<your-domain>).
   # Leave empty until set via values or Helm --set (see Makefile GRAFANA_HOST).
@@ -88,27 +88,3 @@ grafana:
       memory: 512Mi
     limits:
       memory: 512Mi
-
-discover:
-  enabled: true
-  image: discover:0.1.0
-  port: 3000
-  # Public hostname you control. Point DNS at the HAProxy LoadBalancer IP (shared with Grafana).
-  # Leave empty until set via values or Helm --set (see Makefile DISCOVER_HOST).
-  host: ""
-
-  tlsSecretName: discover-tls
-  cbConnStr: couchbase://cb-logdemo-srv.logdemo.svc.cluster.local
-  cbUsername: discover-app
-  cbPasswordSecret: cb-user-discover-app
-  cbBucket: logs
-  cbScope: app
-  cbCollection: events
-  cbSearchIndex: events_fts
-  adminPasswordSecret: discover-admin
-  resources:
-    requests:
-      cpu: 100m
-      memory: 512Mi
-    limits:
-      memory: 1Gi

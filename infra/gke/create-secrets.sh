@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate random values and create the seven Secret Manager secrets.
+# Generate random values and create the eleven Secret Manager secrets.
 # Values are piped into gcloud and never written to disk or the repo.
 set -euo pipefail
 
@@ -10,22 +10,26 @@ SECRETS=(
   logdemo-cb-sink-password
   logdemo-cb-grafana-password
   logdemo-cb-analyst-password
-  logdemo-cb-discover-password
-  logdemo-discover-admin-password
+  logdemo-cb-cbt-meta-password
+  logdemo-cb-cbt-query-password
+  logdemo-cb-cbt-ingest-password
+  logdemo-cbt-ingest-token
+  logdemo-cbt-api-key
+  logdemo-cbt-session-secret
   logdemo-grafana-admin-password
 )
 
 # Couchbase Operator rejects passwords containing: ()<>,;:\"/[]?={}
-# Use alphanumeric for CB secrets; broader charset for app/session keys.
+# 48-char hex (192 bits) satisfies CAO rules, JSON interpolation, and CBT_INGEST_TOKEN >= 32 chars.
 rand_alnum() {
-  openssl rand -base64 48 | tr -d '\n+/=' | tr -d '()<>,;:\\"/[]?={}' | head -c 32
+  openssl rand -hex 24
 }
 rand_app() {
   openssl rand -base64 32 | tr -d '\n' | tr '+/' '-_' | tr -d '='
 }
 rand_for() {
   case "$1" in
-    logdemo-cb-*) rand_alnum ;;
+    logdemo-cb-*|logdemo-cbt-*) rand_alnum ;;
     *) rand_app ;;
   esac
 }

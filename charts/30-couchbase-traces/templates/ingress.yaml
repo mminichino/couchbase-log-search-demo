@@ -1,0 +1,55 @@
+{{- if and .Values.ingress.enabled .Values.ingress.host }}
+{{- if .Values.ingress.createIssuer }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Values.ingress.issuerName | default "cbt-selfsigned" }}
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+{{- end }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: traces-tls
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-app
+spec:
+  secretName: {{ .Values.ingress.tlsSecretName | default "traces-tls" | quote }}
+  dnsNames:
+    - {{ .Values.ingress.host | quote }}
+  issuerRef:
+    name: {{ .Values.ingress.issuerName | default "cbt-selfsigned" }}
+    kind: Issuer
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: traces
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-app
+  annotations:
+    haproxy.org/ssl-redirect: "true"
+    haproxy.org/ssl-redirect-port: "443"
+spec:
+  ingressClassName: {{ .Values.ingress.className | default "haproxy" | quote }}
+  tls:
+    - hosts:
+        - {{ .Values.ingress.host | quote }}
+      secretName: {{ .Values.ingress.tlsSecretName | default "traces-tls" | quote }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cbt-app
+                port:
+                  number: {{ .Values.app.appPort | default 8080 }}
+{{- end }}

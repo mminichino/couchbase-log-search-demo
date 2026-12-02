@@ -1,0 +1,66 @@
+{{- if .Values.setup.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cbt-setup
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-setup
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        {{- include "couchbase-traces.labels" . | nindent 8 }}
+        app.kubernetes.io/component: cbt-setup
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: setup
+          image: {{ include "couchbase-traces.image" (dict "root" . "image" .Values.setup.image) | quote }}
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          command:
+            - node
+            - packages/ingest/dist/setup/cli.js
+            - --index-replicas
+            - {{ .Values.setup.indexReplicas | default 0 | toString | quote }}
+            - --wait-timeout-s
+            - {{ .Values.setup.waitTimeoutSeconds | default 600 | toString | quote }}
+          env:
+            - name: CBT_COUCHBASE_CONNSTR
+              value: {{ .Values.couchbase.connStr | quote }}
+            - name: CBT_COUCHBASE_BUCKET
+              value: {{ .Values.couchbase.otelBucket | default "otel" | quote }}
+            - name: CBT_COUCHBASE_SCOPE
+              value: {{ .Values.couchbase.otelScope | default "default" | quote }}
+            - name: CBT_METADATA_BUCKET
+              value: {{ .Values.couchbase.metadataBucket | default "cbt_meta" | quote }}
+            - name: CBT_METADATA_SCOPE
+              value: {{ .Values.couchbase.metadataScope | default "app" | quote }}
+            - name: CBT_COUCHBASE_ADMIN_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.couchbase.adminSecret }}
+                  key: username
+            - name: CBT_COUCHBASE_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.couchbase.adminSecret }}
+                  key: password
+            - name: CBT_LOGS_TTL
+              value: {{ .Values.ingest.logsTtl | default "24h" | quote }}
+            - name: CBT_TRACES_TTL
+              value: {{ .Values.ingest.tracesTtl | default "24h" | quote }}
+            - name: CBT_METRICS_TTL
+              value: {{ .Values.ingest.metricsTtl | default "24h" | quote }}
+            - name: CBT_SESSIONS_TTL
+              value: {{ .Values.ingest.sessionsTtl | default "24h" | quote }}
+          resources:
+            {{- toYaml .Values.setup.resources | nindent 12 }}
+{{- end }}

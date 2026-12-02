@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Reserve (or release) global static IPs used by the Discover and Grafana Ingresses.
+# Reserve (or release) global static IPs if using GCE Ingress; HAProxy Ingress uses its own LB IP.
 set -euo pipefail
 
-NAMES=(logdemo-discover logdemo-grafana)
+NAMES=(logdemo-traces logdemo-grafana)
 PROJECT="${PROJECT:-$(gcloud config get-value project)}"
 
 # Allow a single-name override for callers that still pass IP_NAME.
@@ -48,4 +48,4 @@ for name in "${NAMES[@]}"; do
   reserve_one "${name}"
 done
 
-echo "Create DNS A records for discover.host and grafana.host pointing at these addresses."
+echo "Create DNS A records for traces.host and grafana.host pointing at these addresses."

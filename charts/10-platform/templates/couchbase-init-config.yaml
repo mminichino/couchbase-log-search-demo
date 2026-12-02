@@ -184,12 +184,10 @@ data:
     echo "Waiting for query service on ${CB_HOST}:8093..."
     wait_http "http://${CB_HOST}:8093/admin/ping"
 
-    # Grafana plugin rewrites time_range(ts_ms) → TO_NUMBER(ts_ms) > … . On MOI, keep this
-    # as the only events GSI: extra indexes (trace/time) push indexer into Paused under demo volume.
+    # Grafana plugin rewrites time_range(ts_ms) → TO_NUMBER(ts_ms) > … .
+    # Couchbase Traces orders and filters logs.app.events by ISO-8601 `ts` DESC.
     n1ql "CREATE INDEX idx_events_ts_ms_num IF NOT EXISTS ON \`logs\`.\`app\`.\`events\`(TO_NUMBER(ts_ms), \`level\`, service, region)" || true
-    n1ql "CREATE PRIMARY INDEX idx_discover_users IF NOT EXISTS ON \`logs\`.\`discover\`.\`users\`" || true
-    n1ql "CREATE PRIMARY INDEX idx_discover_data_views IF NOT EXISTS ON \`logs\`.\`discover\`.\`data_views\`" || true
-    n1ql "CREATE PRIMARY INDEX idx_discover_saved_searches IF NOT EXISTS ON \`logs\`.\`discover\`.\`saved_searches\`" || true
+    n1ql "CREATE INDEX idx_events_ts IF NOT EXISTS ON \`logs\`.\`app\`.\`events\`(\`ts\` DESC)" || true
 
 
     echo "Waiting for search service on ${CB_HOST}:8094..."

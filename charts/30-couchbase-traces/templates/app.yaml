@@ -1,0 +1,142 @@
+{{- if .Values.app.enabled }}
+{{- $appPort := .Values.app.appPort | default 8080 -}}
+{{- $apiPort := .Values.app.apiPort | default 8000 -}}
+{{- $opampPort := .Values.app.opampPort | default 4320 -}}
+{{- $connName := .Values.couchbase.connectionName | default "Couchbase" -}}
+{{- $frontendUrl := ternary (printf "https://%s" .Values.ingress.host) (printf "http://localhost:%v" $appPort) (not (empty .Values.ingress.host)) -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cbt-app
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-app
+spec:
+  replicas: {{ .Values.app.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cbt-app
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "couchbase-traces.labels" . | nindent 8 }}
+        app.kubernetes.io/component: cbt-app
+    spec:
+      containers:
+        - name: app
+          image: {{ include "couchbase-traces.image" (dict "root" . "image" .Values.app.image) | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: {{ $appPort }}
+            - name: api
+              containerPort: {{ $apiPort }}
+            - name: opamp
+              containerPort: {{ $opampPort }}
+          env:
+            - name: FRONTEND_URL
+              value: {{ $frontendUrl | quote }}
+            - name: CBT_APP_URL
+              value: {{ $frontendUrl | quote }}
+            - name: CBT_APP_PORT
+              value: {{ $appPort | toString | quote }}
+            - name: CBT_API_PORT
+              value: {{ $apiPort | toString | quote }}
+            - name: CBT_OPAMP_PORT
+              value: {{ $opampPort | toString | quote }}
+            - name: OPAMP_PORT
+              value: {{ $opampPort | toString | quote }}
+            - name: SERVER_URL
+              value: {{ printf "http://127.0.0.1:%v" $apiPort | quote }}
+            - name: CBT_LOG_LEVEL
+              value: {{ .Values.app.logLevel | default "info" | quote }}
+            - name: CBT_EXPORTER_ENABLED
+              value: {{ .Values.app.browserOtelExporterEnabled | default false | toString | quote }}
+            - name: CBT_COUCHBASE_CONNSTR
+              value: {{ .Values.couchbase.connStr | quote }}
+            - name: CBT_COUCHBASE_BUCKET
+              value: {{ .Values.couchbase.otelBucket | default "otel" | quote }}
+            - name: CBT_COUCHBASE_SCOPE
+              value: {{ .Values.couchbase.otelScope | default "default" | quote }}
+            - name: CBT_METADATA_BUCKET
+              value: {{ .Values.couchbase.metadataBucket | default "cbt_meta" | quote }}
+            - name: CBT_METADATA_SCOPE
+              value: {{ .Values.couchbase.metadataScope | default "app" | quote }}
+            - name: CBT_METADATA_USER
+              value: {{ .Values.couchbase.metadataUser | default "cbt-meta" | quote }}
+            - name: CBT_METADATA_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.couchbase.metadataPasswordSecret }}
+                  key: password
+            - name: CBT_COUCHBASE_QUERY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.couchbase.queryPasswordSecret }}
+                  key: password
+            - name: CBT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.apiKeySecret }}
+                  key: {{ .Values.secrets.apiKeyKey | default "api-key" }}
+            - name: CBT_INGEST_ENDPOINT
+              value: {{ printf "http://cbt-ingest:%v" (.Values.ingest.port | default 4320) | quote }}
+            - name: CBT_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.ingestTokenSecret }}
+                  key: {{ .Values.secrets.ingestTokenKey | default "token" }}
+            - name: EXPRESS_SESSION_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.sessionSecret }}
+                  key: {{ .Values.secrets.sessionSecretKey | default "session-secret" }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ printf "http://cbt-otel-collector:%v" (.Values.otelCollector.httpPort | default 4318) | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: "couchbase-traces-app"
+            - name: DEFAULT_CONNECTIONS
+              value: {{ printf "[{\"name\":%q,\"kind\":\"couchbase\",\"host\":%q,\"username\":%q,\"password\":\"$(CBT_COUCHBASE_QUERY_PASSWORD)\"}]" $connName .Values.couchbase.connStr (.Values.couchbase.queryUser | default "cbt-query") | quote }}
+            - name: DEFAULT_SOURCES
+              value: {{ include "couchbase-traces.defaultSources" . | quote }}
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: api
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.app.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cbt-app
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-app
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: cbt-app
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: http
+      port: {{ $appPort }}
+      targetPort: http
+    - name: api
+      port: {{ $apiPort }}
+      targetPort: api
+    - name: opamp
+      port: {{ $opampPort }}
+      targetPort: opamp
+{{- end }}

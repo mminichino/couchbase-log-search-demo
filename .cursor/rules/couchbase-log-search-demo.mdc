@@ -1,21 +1,16 @@
----
-description: Couchbase log-search demo — stack, deploy learnings, docs discipline
-alwaysApply: true
----
-
 # Couchbase log-search demo
 
-GKE demo in namespace `logdemo`: generator → Logstash → Kafka → Couchbase → **Discover** (Search) + **Grafana** (SQL++). Superset was removed; do not reintroduce it unless the user explicitly asks.
+GKE demo in namespace `logdemo`: generator → Logstash → Kafka → Couchbase (`logs.app.events`) + OTLP → **Couchbase Traces** (`v1.1.1`, Search + SQL++ + OTLP) + **Grafana** (SQL++). Both Superset and the custom Next.js Discover MVP were removed; do not reintroduce them unless the user explicitly asks.
 
 Canonical plan: `docs/implementation-plan.md`. Entry point: `README.md`.
 
 ## Public repo hygiene
 
-This repository is public. Do **not** commit or document live environment data: real Ingress hostnames, DNS zones, LoadBalancer IPs, GCP project IDs, cluster names, `TF_DIR` paths, Secret Manager values, or passwords. Use placeholders (`<discover.host>`, `<grafana.host>`, `<couchbaseUi.host>`, `make url`) and require operators to set hosts via `.env` (from `.env.example`), chart values, or `DISCOVER_HOST` / `GRAFANA_HOST` / `COUCHBASE_UI_HOST`. Public third-party URLs (docs.couchbase.com, etc.) are fine.
+This repository is public. Do **not** commit or document live environment data: real Ingress hostnames, DNS zones, LoadBalancer IPs, GCP project IDs, cluster names, `TF_DIR` paths, Secret Manager values, or passwords. Use placeholders (`<traces.host>`, `<grafana.host>`, `<couchbaseUi.host>`, `make url`) and require operators to set hosts via `.env` (from `.env.example`), chart values, or `TRACES_HOST` / `GRAFANA_HOST` / `COUCHBASE_UI_HOST`. Public third-party URLs (docs.couchbase.com, github.com/mminichino/couchbase-traces, etc.) are fine.
 
 ## Ask when unclear
 
-Stop and ask before changing: public hostnames/DNS, TLS/Ingress class, secret names, `TF_DIR` / terraform destroy, Couchbase EE topology/quotas, replacing Grafana or Discover, or phase acceptance criteria. Prefer a short clarifying question over guessing.
+Stop and ask before changing: public hostnames/DNS, TLS/Ingress class, secret names, `TF_DIR` / terraform destroy, Couchbase EE topology/quotas, replacing Grafana or Couchbase Traces, or phase acceptance criteria. Prefer a short clarifying question over guessing.
 
 ## Always update docs and rules
 
@@ -28,21 +23,22 @@ Any material project change (charts, images, secrets, hosts, phases, Makefile, d
 
 ## Stack pins
 
-- Charts: `00-operators` → `10-platform` → `20-apps`; Kafka `logdemo`; Couchbase `cb-logdemo` / `cb-logdemo-srv` (**3** Server pods by default)
-- Images: always `linux/amd64`; Grafana `12.4.15` + plugin `1.2.1`
+- Charts: `00-operators` (`logdemo-operators`) → `10-platform` (`logdemo-platform`) → `20-apps` (`logdemo-apps`) → `30-couchbase-traces` (`logdemo-traces`); Kafka `logdemo`; Couchbase `cb-logdemo` / `cb-logdemo-srv` (**3** Server pods by default)
+- Images: always `linux/amd64`; Grafana `12.4.15` + plugin `1.2.1`; Couchbase Traces `1.1.1` (`couchbase-traces`, `couchbase-traces-ingest`, `couchbase-traces-otel-collector` mirrored from `ghcr.io/mminichino/*:1.1.1` into Artifact Registry via `make images`)
 - Storage: `dynamic-rwo`
-- Secrets: seven GSM names via `gcsm-store`; never commit values
-- Hosts: set per environment (`discover.host`, `grafana.host`, `couchbaseUi.host`). Prefer `logdemo-grafana.<domain>` and `logdemo-cb.<domain>` so they cannot collide with bare monitoring names
-- Ingress: **`ingressClassName: haproxy`** + cert-manager Issuer `logdemo-selfsigned` + Certificates → TLS Secrets; DNS A → HAProxy LB IP; `haproxy.org/ssl-redirect-port: "443"`. Couchbase UI Ingress → `cb-logdemo-ui:8091` with Service annotation `haproxy.org/cookie-persistence` via CAO `adminConsoleServiceTemplate`. Do not use GCE ManagedCertificate for these apps. Do not enable CAO `exposedFeatures` unless asked.
+- Secrets: eleven GSM names via `gcsm-store`; never commit values
+- Hosts: set per environment (`ingress.host` / `TRACES_HOST`, `grafana.host` / `GRAFANA_HOST`, `couchbaseUi.host` / `COUCHBASE_UI_HOST`). Prefer `traces.<domain>`, `logdemo-grafana.<domain>`, and `logdemo-cb.<domain>` so they cannot collide with bare cluster monitoring names
+- Ingress: **`ingressClassName: haproxy`** + cert-manager self-signed Issuers (`logdemo-selfsigned`, `cbt-selfsigned`) + Certificates → TLS Secrets (`traces-tls`, `grafana-tls`, `couchbase-ui-tls`); DNS A → HAProxy LB IP; `haproxy.org/ssl-redirect-port: "443"`. Couchbase UI Ingress → `cb-logdemo-ui:8091` with Service annotation `haproxy.org/cookie-persistence` via CAO `adminConsoleServiceTemplate`. Do not use GCE ManagedCertificate for these apps. Do not enable CAO `exposedFeatures` unless asked.
 
 ## Deploy learnings (do not regress)
 
 - Connect: `${strimzienv:CB_*}`; memory ≥ 2Gi; amd64 image
 - Logstash: rename `message` → `[@metadata][raw]` before `json` filter
-- Grafana plugin: `time_range()`; `TO_STRING(ts_ms)`; quote `` `level` ``; `grafana-ro` needs `query_use_sequential_scans`; GSI **`idx_events_ts_ms_num` on `TO_NUMBER(ts_ms)`** is required. On MOI do **not** also create large `idx_events_trace`/`idx_events_time` — they pause the indexer; Grafana queries then hang.
-- Discover: data views + saved sessions in `logs.discover`; refresh is interval/manual snapshot (preserve row selection); sortable columns via Search `sort`; do not pull `lib/data-views` server modules into client components
-- Prefer `helm upgrade` over force-replacing Ingress objects
+- Couchbase quotas & MOI: 3x `cb-logdemo` pods (`12Gi` memory limit each); `dataMb: 1536` (`logs` 1024Mi + `otel` 256Mi w/ 128 vBuckets + `cbt_meta` 256Mi w/ 128 vBuckets); `indexMb: 6144` so MOI stays unpaused with `idx_events_ts_ms_num`, `idx_events_ts`, `otel`, and `cbt_meta` indexes. CAO manages `logs` scopes (`managed: true`), while `otel` and `cbt_meta` leave `scopes.managed: false` so `cbt-setup` manages their collections and TTLs without CAO drift.
+- Grafana plugin: `time_range()`; `TO_STRING(ts_ms)`; quote `` `level` ``; `grafana-ro` needs `query_use_sequential_scans`; GSI **`idx_events_ts_ms_num` on `TO_NUMBER(ts_ms)`** is required.
+- Couchbase Traces: `cbt-setup` pre-install/pre-upgrade Helm hook provisions `otel.default.*` + `cbt_meta.app.*` schemas, GSI/FTS indexes, and `meta::schema` before `cbt-ingest`, `cbt-app`, and `cbt-otel-collector` start. `cbt-ingest` `/health` requires `Authorization: Bearer $CBT_INGEST_TOKEN` (`CBT_INGEST_TOKEN` ≥ 32 chars). `cbt-app` exposes `:8080` (UI + `/api/*` proxy), `:8000` (API), and `:4320` (OpAMP for `cbt-otel-collector`). In `DEFAULT_SOURCES` for `logs.app.events`, quote SQL++ reserved word `` `level` `` in `defaultTableSelectExpression` and `severityTextExpression`.
+- Helm v4 SSA: use `--force-conflicts` (`HELM_SSA_FLAGS` in `Makefile`) when upgrading operator-touched resources; prefer `helm upgrade` over force-replacing Ingress objects.
 
-## Phases
+## Walkthrough
 
-1–14 done. Presenter walkthrough: `docs/demo-script.md`.
+Presenter walkthrough: `docs/demo-script.md`.
