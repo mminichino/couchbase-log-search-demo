@@ -13,8 +13,6 @@ REGION             ?= us-central1
 # Your GKE cluster name (required for make cluster).
 CLUSTER_NAME       ?=
 REGISTRY           ?= $(REGION)-docker.pkg.dev/$(PROJECT)/logdemo
-CBT_VERSION        ?= 1.1.1
-GHCR_OWNER         ?= mminichino
 # Public Ingress hostnames (optional; also settable in chart values.yaml).
 TRACES_HOST        ?=
 GRAFANA_HOST       ?=
@@ -67,12 +65,6 @@ images:
 	docker buildx build --platform "$(PLATFORM)" \
 		-t "$(REGISTRY)/grafana-couchbase:12.4.15-cb1.2.1" \
 		-f images/grafana-couchbase/Dockerfile images/grafana-couchbase --push
-	@for img in couchbase-traces couchbase-traces-ingest couchbase-traces-otel-collector; do \
-		echo "Mirroring ghcr.io/$(GHCR_OWNER)/$$img:$(CBT_VERSION) ($(PLATFORM)) -> $(REGISTRY)/$$img:$(CBT_VERSION)"; \
-		docker pull --platform "$(PLATFORM)" "ghcr.io/$(GHCR_OWNER)/$$img:$(CBT_VERSION)" && \
-		docker tag "ghcr.io/$(GHCR_OWNER)/$$img:$(CBT_VERSION)" "$(REGISTRY)/$$img:$(CBT_VERSION)" && \
-		docker push "$(REGISTRY)/$$img:$(CBT_VERSION)"; \
-	done
 
 # --- Helm stack --------------------------------------------------------------
 
