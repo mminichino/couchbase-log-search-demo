@@ -8,7 +8,7 @@ metadata:
     logdemo.couchbase.com/bucket: "true"
 spec:
   name: {{ .Values.couchbase.bucket }}
-  memoryQuota: {{ .Values.couchbase.quotas.dataMb }}Mi
+  memoryQuota: {{ .Values.couchbase.logsBucketMb | default 1024 }}Mi
   replicas: 0
   storageBackend: magma
   evictionPolicy: fullEviction
@@ -47,59 +47,37 @@ spec:
   name: {{ .Values.couchbase.collection }}
   maxTTL: {{ .Values.couchbase.eventsMaxTTL | quote }}
 ---
+{{- /* Couchbase Traces telemetry bucket; scopes/collections managed by cbt-setup */}}
 apiVersion: couchbase.com/v2
-kind: CouchbaseScope
+kind: CouchbaseBucket
 metadata:
-  name: logs-discover
+  name: {{ .Values.couchbase.otelBucket | default "otel" }}
   labels:
     {{- include "logdemo-platform.labels" . | nindent 4 }}
-    logdemo.couchbase.com/scope: "true"
+    logdemo.couchbase.com/bucket: "true"
 spec:
-  name: {{ .Values.couchbase.discoverScope }}
-  collections:
-    managed: true
-    selector:
-      matchLabels:
-        app.kubernetes.io/part-of: logdemo
-        logdemo.couchbase.com/collection: discover
+  name: {{ .Values.couchbase.otelBucket | default "otel" }}
+  memoryQuota: {{ .Values.couchbase.otelBucketMb | default 256 }}Mi
+  replicas: 0
+  storageBackend: magma
+  numVBuckets: 128
+  evictionPolicy: fullEviction
+  compressionMode: passive
 ---
+{{- /* Couchbase Traces metadata bucket; scopes/collections managed by cbt-setup */}}
 apiVersion: couchbase.com/v2
-kind: CouchbaseCollection
+kind: CouchbaseBucket
 metadata:
-  name: logs-discover-users
+  name: cbt-meta
   labels:
     {{- include "logdemo-platform.labels" . | nindent 4 }}
-    logdemo.couchbase.com/collection: discover
+    logdemo.couchbase.com/bucket: "true"
 spec:
-  name: users
----
-apiVersion: couchbase.com/v2
-kind: CouchbaseCollection
-metadata:
-  name: logs-discover-sessions
-  labels:
-    {{- include "logdemo-platform.labels" . | nindent 4 }}
-    logdemo.couchbase.com/collection: discover
-spec:
-  name: sessions
----
-apiVersion: couchbase.com/v2
-kind: CouchbaseCollection
-metadata:
-  name: logs-discover-data-views
-  labels:
-    {{- include "logdemo-platform.labels" . | nindent 4 }}
-    logdemo.couchbase.com/collection: discover
-spec:
-  name: data_views
----
-apiVersion: couchbase.com/v2
-kind: CouchbaseCollection
-metadata:
-  name: logs-discover-saved-searches
-  labels:
-    {{- include "logdemo-platform.labels" . | nindent 4 }}
-    logdemo.couchbase.com/collection: discover
-spec:
-  name: saved_searches
+  name: {{ .Values.couchbase.cbtMetaBucket | default "cbt_meta" }}
+  memoryQuota: {{ .Values.couchbase.cbtMetaBucketMb | default 256 }}Mi
+  replicas: 0
+  storageBackend: magma
+  numVBuckets: 128
+  evictionPolicy: fullEviction
+  compressionMode: passive
 {{- end }}

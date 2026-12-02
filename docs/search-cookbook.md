@@ -1,18 +1,22 @@
 # Search cookbook
 
-Worked queries against the scoped Search index `logs.app.events_fts`. Sign in to the Couchbase Web Console as **`demo-analyst`**, never as Administrator.
+Worked queries against `logs.app.events` (scoped Search index `logs.app.events_fts`). Sign in to the Couchbase Web Console as **`demo-analyst`**, never as Administrator.
 
-Discover base URL: whatever `make url` prints for Discover (path `/` or `/login`).
+Couchbase Traces URL: whatever `make url` prints for Couchbase Traces (`https://<traces.host>`). Select the **App Events** source in the Search view.
 
 ## 1. Payment errors (payment-outage)
 
-Query string:
+Couchbase Traces Search (Lucene):
+
+```text
+service:payments AND level:ERROR
+```
+
+Couchbase FTS query string:
 
 ```text
 +service:payments +level:ERROR
 ```
-
-Discover query params: `?q=%2Bservice%3Apayments+%2Blevel%3AERROR&from=now-15m`
 
 SQL++:
 
@@ -21,7 +25,7 @@ SELECT META(e).id, e.ts, e.service, e.`level`, e.message, e.trace_id, e.scenario
 FROM logs.app.events AS e
 WHERE SEARCH(e, "+service:payments +level:ERROR",
              {"index": "logs.app.events_fts"})
-ORDER BY e.ts_ms DESC
+ORDER BY e.ts DESC
 LIMIT 50;
 ```
 
@@ -37,18 +41,20 @@ REST (`POST` body):
 
 ## 2. Timeout wording in payments
 
+Couchbase Traces Search (Lucene):
+
 ```text
-+service:payments +level:ERROR timeout
+service:payments AND level:ERROR AND timeout
 ```
 
-Discover: `?q=%2Bservice%3Apayments+%2Blevel%3AERROR+timeout&from=now-1h`
+SQL++:
 
 ```sql
 SELECT META(e).id, e.ts, e.message, e.trace_id
 FROM logs.app.events AS e
 WHERE SEARCH(e, "+service:payments +level:ERROR timeout",
              {"index": "logs.app.events_fts"})
-ORDER BY e.ts_ms DESC
+ORDER BY e.ts DESC
 LIMIT 25;
 ```
 
@@ -56,11 +62,13 @@ LIMIT 25;
 
 After starting `latency-creep`:
 
+Couchbase Traces Search (Lucene):
+
 ```text
-+service:catalog +duration_ms:>500
+service:catalog AND duration_ms:>500
 ```
 
-Discover: `?q=%2Bservice%3Acatalog+%2Bduration_ms%3A%3E500&from=now-30m`
+SQL++:
 
 ```sql
 SELECT META(e).id, e.ts, e.http_path, e.duration_ms, e.scenario
@@ -75,17 +83,19 @@ LIMIT 50;
 
 After starting `auth-attack`:
 
+Couchbase Traces Search (Lucene):
+
 ```text
-+service:auth +level:WARN
+service:auth AND level:WARN
 ```
 
 Or narrow by path:
 
 ```text
-+service:auth +http_path:/login +level:WARN
+service:auth AND http_path:"/login" AND level:WARN
 ```
 
-Discover: `?q=%2Bservice%3Aauth+%2Blevel%3AWARN&from=now-15m`
+SQL++:
 
 ```sql
 SELECT e.client_ip, COUNT(*) AS c
@@ -101,11 +111,13 @@ LIMIT 10;
 
 After starting `bad-deploy`:
 
+Couchbase Traces Search (Lucene):
+
 ```text
-+service:orders +exception_class:java.lang.NullPointerException
+service:orders AND exception_class:"java.lang.NullPointerException"
 ```
 
-Discover: `?q=%2Bservice%3Aorders+%2Bexception_class%3Ajava.lang.NullPointerException&from=now-30m`
+SQL++:
 
 ```sql
 SELECT e.version, e.exception_class, COUNT(*) AS c
@@ -118,20 +130,20 @@ ORDER BY c DESC;
 
 ## 6. Trace drill-down
 
-Pick a `trace_id` from any ERROR hit, then:
+Pick a `trace_id` from any ERROR hit, then in Couchbase Traces Search (`App Events` source):
 
 ```text
-+trace_id:<trace_id>
+trace_id:<trace_id>
 ```
 
-Discover path: `/trace/<trace_id>`
+SQL++:
 
 ```sql
 SELECT e.ts, e.service, e.`level`, e.message, e.http_status, e.duration_ms
 FROM logs.app.events AS e
 WHERE SEARCH(e, "+trace_id:<trace_id>",
              {"index": "logs.app.events_fts"})
-ORDER BY e.ts_ms ASC
+ORDER BY e.ts ASC
 LIMIT 100;
 ```
 

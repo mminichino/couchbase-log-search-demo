@@ -1,0 +1,11 @@
+Couchbase Traces ({{ .Chart.AppVersion }}) — UI/API, OTLP Ingest, OpenTelemetry Collector.
+Services:
+  App UI/API:     cbt-app:{{ .Values.app.appPort | default 8080 }} (API :{{ .Values.app.apiPort | default 8000 }}, OpAMP :{{ .Values.app.opampPort | default 4320 }})
+  OTLP Ingest:    cbt-ingest:{{ .Values.ingest.port | default 4320 }}
+  OTel Collector: cbt-otel-collector:{{ .Values.otelCollector.grpcPort | default 4317 }} (gRPC), :{{ .Values.otelCollector.httpPort | default 4318 }} (HTTP)
+{{- if and .Values.ingress.enabled .Values.ingress.host }}
+Public URL: https://{{ .Values.ingress.host }}
+IngressClass: {{ .Values.ingress.className | default "haproxy" }} (cert-manager TLS Secret {{ .Values.ingress.tlsSecretName | default "traces-tls" }})
+{{- else }}
+Port-forward: kubectl -n {{ .Release.Namespace }} port-forward svc/cbt-app {{ .Values.app.appPort | default 8080 }}:{{ .Values.app.appPort | default 8080 }}
+{{- end }}

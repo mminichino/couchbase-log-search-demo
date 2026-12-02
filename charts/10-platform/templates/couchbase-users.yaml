@@ -1,4 +1,6 @@
 {{- if .Values.couchbase.enabled }}
+{{- $otelBucket := .Values.couchbase.otelBucket | default "otel" -}}
+{{- $cbtMetaBucket := .Values.couchbase.cbtMetaBucket | default "cbt_meta" -}}
 {{- /* kafka-sink: write to logs.app.events */}}
 apiVersion: couchbase.com/v2
 kind: CouchbaseGroup
@@ -74,7 +76,7 @@ spec:
         resources:
           - name: {{ .Values.couchbase.scope }}
     # Plugin wraps queries with ORDER BY on the time field; that often forces a
-    # sequential scan even when idx_events_time exists.
+    # sequential scan even when idx_events_ts_ms_num exists.
     - name: query_use_sequential_scans
       bucket: {{ .Values.couchbase.bucket }}
       scopes:
@@ -113,17 +115,72 @@ spec:
     kind: CouchbaseGroup
     name: logdemo-grafana-ro
 ---
-{{- /* discover-app */}}
+{{- /* cbt-meta: Couchbase Traces metadata store (cbt_meta.app.*) */}}
 apiVersion: couchbase.com/v2
 kind: CouchbaseGroup
 metadata:
-  name: logdemo-discover-app
+  name: logdemo-cbt-meta
   labels:
     {{- include "logdemo-platform.labels" . | nindent 4 }}
     logdemo.couchbase.com/rbac: "true"
 spec:
   roles:
     - name: data_reader
+      bucket: {{ $cbtMetaBucket }}
+    - name: data_writer
+      bucket: {{ $cbtMetaBucket }}
+    - name: query_select
+      bucket: {{ $cbtMetaBucket }}
+    - name: query_insert
+      bucket: {{ $cbtMetaBucket }}
+    - name: query_update
+      bucket: {{ $cbtMetaBucket }}
+    - name: query_delete
+      bucket: {{ $cbtMetaBucket }}
+    - name: query_system_catalog
+---
+apiVersion: couchbase.com/v2
+kind: CouchbaseUser
+metadata:
+  name: cbt-meta
+  labels:
+    {{- include "logdemo-platform.labels" . | nindent 4 }}
+    logdemo.couchbase.com/rbac: "true"
+spec:
+  name: cbt-meta
+  authDomain: local
+  authSecret: cb-user-cbt-meta
+---
+apiVersion: couchbase.com/v2
+kind: CouchbaseRoleBinding
+metadata:
+  name: logdemo-cbt-meta
+  labels:
+    {{- include "logdemo-platform.labels" . | nindent 4 }}
+    logdemo.couchbase.com/rbac: "true"
+spec:
+  subjects:
+    - kind: CouchbaseUser
+      name: cbt-meta
+  roleRef:
+    kind: CouchbaseGroup
+    name: logdemo-cbt-meta
+---
+{{- /* cbt-query: Couchbase Traces telemetry & app-events query/search user */}}
+apiVersion: couchbase.com/v2
+kind: CouchbaseGroup
+metadata:
+  name: logdemo-cbt-query
+  labels:
+    {{- include "logdemo-platform.labels" . | nindent 4 }}
+    logdemo.couchbase.com/rbac: "true"
+spec:
+  roles:
+    - name: query_select
+      bucket: {{ $otelBucket }}
+    - name: fts_searcher
+      bucket: {{ $otelBucket }}
+    - name: query_select
       bucket: {{ .Values.couchbase.bucket }}
       scopes:
         resources:
@@ -133,50 +190,78 @@ spec:
       scopes:
         resources:
           - name: {{ .Values.couchbase.scope }}
-    - name: data_reader
-      bucket: {{ .Values.couchbase.bucket }}
-      scopes:
-        resources:
-          - name: {{ .Values.couchbase.discoverScope }}
-    - name: data_writer
-      bucket: {{ .Values.couchbase.bucket }}
-      scopes:
-        resources:
-          - name: {{ .Values.couchbase.discoverScope }}
-    - name: query_select
-      bucket: {{ .Values.couchbase.bucket }}
-      scopes:
-        resources:
-          - name: {{ .Values.couchbase.discoverScope }}
+    - name: query_system_catalog
 ---
 apiVersion: couchbase.com/v2
 kind: CouchbaseUser
 metadata:
-  name: discover-app
+  name: cbt-query
   labels:
     {{- include "logdemo-platform.labels" . | nindent 4 }}
     logdemo.couchbase.com/rbac: "true"
 spec:
-  name: discover-app
+  name: cbt-query
   authDomain: local
-  authSecret: cb-user-discover-app
+  authSecret: cb-user-cbt-query
 ---
 apiVersion: couchbase.com/v2
 kind: CouchbaseRoleBinding
 metadata:
-  name: logdemo-discover-app
+  name: logdemo-cbt-query
   labels:
     {{- include "logdemo-platform.labels" . | nindent 4 }}
     logdemo.couchbase.com/rbac: "true"
 spec:
   subjects:
     - kind: CouchbaseUser
-      name: discover-app
+      name: cbt-query
   roleRef:
     kind: CouchbaseGroup
-    name: logdemo-discover-app
+    name: logdemo-cbt-query
 ---
-{{- /* demo-analyst: console / query / search */}}
+{{- /* cbt-ingest: Couchbase Traces OTLP ingest writer for otel bucket */}}
+apiVersion: couchbase.com/v2
+kind: CouchbaseGroup
+metadata:
+  name: logdemo-cbt-ingest
+  labels:
+    {{- include "logdemo-platform.labels" . | nindent 4 }}
+    logdemo.couchbase.com/rbac: "true"
+spec:
+  roles:
+    - name: data_writer
+      bucket: {{ $otelBucket }}
+    - name: data_reader
+      bucket: {{ $otelBucket }}
+---
+apiVersion: couchbase.com/v2
+kind: CouchbaseUser
+metadata:
+  name: cbt-ingest
+  labels:
+    {{- include "logdemo-platform.labels" . | nindent 4 }}
+    logdemo.couchbase.com/rbac: "true"
+spec:
+  name: cbt-ingest
+  authDomain: local
+  authSecret: cb-user-cbt-ingest
+---
+apiVersion: couchbase.com/v2
+kind: CouchbaseRoleBinding
+metadata:
+  name: logdemo-cbt-ingest
+  labels:
+    {{- include "logdemo-platform.labels" . | nindent 4 }}
+    logdemo.couchbase.com/rbac: "true"
+spec:
+  subjects:
+    - kind: CouchbaseUser
+      name: cbt-ingest
+  roleRef:
+    kind: CouchbaseGroup
+    name: logdemo-cbt-ingest
+---
+{{- /* demo-analyst: console / query / search across logs and otel */}}
 apiVersion: couchbase.com/v2
 kind: CouchbaseGroup
 metadata:
@@ -195,6 +280,14 @@ spec:
       bucket: {{ .Values.couchbase.bucket }}
     - name: query_list_index
       bucket: {{ .Values.couchbase.bucket }}
+    - name: data_reader
+      bucket: {{ $otelBucket }}
+    - name: query_select
+      bucket: {{ $otelBucket }}
+    - name: fts_searcher
+      bucket: {{ $otelBucket }}
+    - name: query_list_index
+      bucket: {{ $otelBucket }}
 ---
 apiVersion: couchbase.com/v2
 kind: CouchbaseUser

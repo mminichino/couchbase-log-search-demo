@@ -1,0 +1,93 @@
+{{- if .Values.otelCollector.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cbt-otel-collector
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-otel-collector
+spec:
+  replicas: {{ .Values.otelCollector.replicas | default 1 }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: cbt-otel-collector
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "couchbase-traces.labels" . | nindent 8 }}
+        app.kubernetes.io/component: cbt-otel-collector
+    spec:
+      containers:
+        - name: otel-collector
+          image: {{ include "couchbase-traces.image" (dict "root" . "image" .Values.otelCollector.image) | quote }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: otlp-grpc
+              containerPort: {{ .Values.otelCollector.grpcPort | default 4317 }}
+            - name: otlp-http
+              containerPort: {{ .Values.otelCollector.httpPort | default 4318 }}
+            - name: health
+              containerPort: {{ .Values.otelCollector.healthPort | default 13133 }}
+            - name: metrics
+              containerPort: {{ .Values.otelCollector.metricsPort | default 8888 }}
+          env:
+            - name: CBT_INGEST_ENDPOINT
+              value: {{ printf "http://cbt-ingest:%v" (.Values.ingest.port | default 4320) | quote }}
+            - name: CBT_INGEST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.ingestTokenSecret }}
+                  key: {{ .Values.secrets.ingestTokenKey | default "token" }}
+            - name: CBT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.apiKeySecret }}
+                  key: {{ .Values.secrets.apiKeyKey | default "api-key" }}
+            - name: CBT_LOG_LEVEL
+              value: {{ .Values.otelCollector.logLevel | default "info" | quote }}
+            - name: OPAMP_SERVER_URL
+              value: {{ printf "http://cbt-app:%v" (.Values.app.opampPort | default 4320) | quote }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml .Values.otelCollector.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cbt-otel-collector
+  labels:
+    {{- include "couchbase-traces.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cbt-otel-collector
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/component: cbt-otel-collector
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports:
+    - name: otlp-grpc
+      port: {{ .Values.otelCollector.grpcPort | default 4317 }}
+      targetPort: otlp-grpc
+    - name: otlp-http
+      port: {{ .Values.otelCollector.httpPort | default 4318 }}
+      targetPort: otlp-http
+    - name: health
+      port: {{ .Values.otelCollector.healthPort | default 13133 }}
+      targetPort: health
+    - name: metrics
+      port: {{ .Values.otelCollector.metricsPort | default 8888 }}
+      targetPort: metrics
+{{- end }}

@@ -42,10 +42,14 @@ couchbase:
   servers: 3
 
   bucket: logs
+  logsBucketMb: 1024
   scope: app
   collection: events
-  discoverScope: discover
   eventsMaxTTL: "24h" # 1 day
+  otelBucket: otel
+  otelBucketMb: 256
+  cbtMetaBucket: cbt_meta
+  cbtMetaBucketMb: 256
 
   storageClass: dynamic-rwo
   dataStorageGi: 50
@@ -56,20 +60,20 @@ couchbase:
   # Keep index quota high enough that GSI does not stay Paused under demo volume.
   indexStorageSetting: memory_optimized
   quotas:
-    dataMb: 1024
-    indexMb: 3072
+    dataMb: 1536
+    indexMb: 6144
     searchMb: 1024
     analyticsMb: 1024
   resources:
     requests:
       cpu: "2"
-      memory: 8Gi
+      memory: 12Gi
     limits:
-      memory: 8Gi
+      memory: 12Gi
   init:
     enabled: true
-    # rev 5: discover data_views + saved_searches primary indexes
-    revision: "5"
+    # rev 6: replace discover indexes with idx_events_ts for Couchbase Traces
+    revision: "6"
     image: curlimages/curl:8.11.1
 
 secretStore:
@@ -93,9 +97,20 @@ secrets:
     remoteKey: logdemo-cb-grafana-password
   - name: cb-user-demo-analyst
     remoteKey: logdemo-cb-analyst-password
-  - name: cb-user-discover-app
-    remoteKey: logdemo-cb-discover-password
-  - name: discover-admin
-    remoteKey: logdemo-discover-admin-password
+  - name: cb-user-cbt-meta
+    remoteKey: logdemo-cb-cbt-meta-password
+  - name: cb-user-cbt-query
+    remoteKey: logdemo-cb-cbt-query-password
+  - name: cb-user-cbt-ingest
+    remoteKey: logdemo-cb-cbt-ingest-password
+  - name: cbt-ingest-token
+    remoteKey: logdemo-cbt-ingest-token
+    secretKey: token
+  - name: cbt-api-key
+    remoteKey: logdemo-cbt-api-key
+    secretKey: api-key
+  - name: cbt-session-secret
+    remoteKey: logdemo-cbt-session-secret
+    secretKey: session-secret
   - name: grafana-admin
     remoteKey: logdemo-grafana-admin-password

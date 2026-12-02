@@ -1,0 +1,109 @@
+namespace: logdemo
+
+# Artifact Registry mirror for linux/amd64 GHCR images (populated by `make images`).
+imageRegistry: us-central1-docker.pkg.dev/couchbase-se/logdemo
+
+couchbase:
+  # Headless cluster Service resolves all Couchbase pods for KV, Query, Search, and Mgmt (:8091).
+  connStr: couchbase://cb-logdemo
+  connectionName: Couchbase
+  adminSecret: cb-logdemo-auth
+  otelBucket: otel
+  otelScope: default
+  metadataBucket: cbt_meta
+  metadataScope: app
+  metadataUser: cbt-meta
+  metadataPasswordSecret: cb-user-cbt-meta
+  queryUser: cbt-query
+  queryPasswordSecret: cb-user-cbt-query
+  ingestUser: cbt-ingest
+  ingestPasswordSecret: cb-user-cbt-ingest
+  # Pre-seed the generator -> Logstash -> Kafka -> Couchbase log collection alongside OTel sources.
+  appEvents:
+    enabled: true
+    name: App Events
+    bucket: logs
+    scope: app
+    collection: events
+    searchIndex: events_fts
+
+secrets:
+  ingestTokenSecret: cbt-ingest-token
+  ingestTokenKey: token
+  apiKeySecret: cbt-api-key
+  apiKeyKey: api-key
+  sessionSecret: cbt-session-secret
+  sessionSecretKey: session-secret
+
+setup:
+  enabled: true
+  image: couchbase-traces-ingest:1.1.1
+  indexReplicas: 0
+  waitTimeoutSeconds: 600
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+ingest:
+  enabled: true
+  image: couchbase-traces-ingest:1.1.1
+  replicas: 1
+  port: 4320
+  logsTtl: 24h
+  tracesTtl: 24h
+  metricsTtl: 24h
+  sessionsTtl: 24h
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+app:
+  enabled: true
+  image: couchbase-traces:1.1.1
+  replicas: 1
+  appPort: 8080
+  apiPort: 8000
+  opampPort: 4320
+  logLevel: info
+  # Disable browser RUM export to internal cluster collector URL by default.
+  browserOtelExporterEnabled: false
+  # Enable only after storing a registered team's ingestion API key in secrets.apiKeySecret.
+  selfTelemetryEnabled: false
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      memory: 2Gi
+
+otelCollector:
+  enabled: true
+  image: couchbase-traces-otel-collector:1.1.1
+  replicas: 1
+  grpcPort: 4317
+  httpPort: 4318
+  healthPort: 13133
+  metricsPort: 8888
+  logLevel: info
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+
+ingress:
+  enabled: true
+  className: haproxy
+  # Public hostname you control. Point DNS at the HAProxy LoadBalancer IP.
+  # Leave empty until set via values or Helm --set (see Makefile TRACES_HOST).
+  host: ""
+  tlsSecretName: traces-tls
+  issuerName: cbt-selfsigned
+  createIssuer: true
