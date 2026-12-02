@@ -75,11 +75,13 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.couchbase.queryPasswordSecret }}
                   key: password
+            {{- if .Values.app.selfTelemetryEnabled }}
             - name: CBT_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ .Values.secrets.apiKeySecret }}
                   key: {{ .Values.secrets.apiKeyKey | default "api-key" }}
+            {{- end }}
             - name: CBT_INGEST_ENDPOINT
               value: {{ printf "http://cbt-ingest:%v" (.Values.ingest.port | default 4320) | quote }}
             - name: CBT_INGEST_TOKEN

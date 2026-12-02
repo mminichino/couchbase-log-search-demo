@@ -22,7 +22,7 @@ SECRETS=(
 # Couchbase Operator rejects passwords containing: ()<>,;:\"/[]?={}
 # 48-char hex (192 bits) satisfies CAO rules, JSON interpolation, and CBT_INGEST_TOKEN >= 32 chars.
 rand_alnum() {
-  openssl rand -hex 24
+  openssl rand -hex 24 | tr -d '\n'
 }
 rand_app() {
   openssl rand -base64 32 | tr -d '\n' | tr '+/' '-_' | tr -d '='

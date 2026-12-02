@@ -80,6 +80,7 @@ up: lint
 	kubectl get ns "$(NAMESPACE)" >/dev/null 2>&1 || kubectl create ns "$(NAMESPACE)"
 	helm upgrade --install logdemo-operators charts/00-operators \
 		--namespace "$(NAMESPACE)" --create-namespace --wait --timeout "$(HELM_TIMEOUT)" $(HELM_SSA_FLAGS)
+	helm template logdemo-platform charts/10-platform --namespace "$(NAMESPACE)" -s templates/couchbase-cluster.yaml | kubectl apply -n "$(NAMESPACE)" --server-side $(HELM_SSA_FLAGS) --field-manager=helm -f -
 	-kubectl -n "$(NAMESPACE)" delete job cb-logdemo-init --ignore-not-found >/dev/null 2>&1 || true
 	helm upgrade --install logdemo-platform charts/10-platform \
 		--namespace "$(NAMESPACE)" --wait --timeout "$(HELM_TIMEOUT)" $(HELM_SSA_FLAGS)

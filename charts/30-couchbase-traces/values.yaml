@@ -73,6 +73,8 @@ app:
   logLevel: info
   # Disable browser RUM export to internal cluster collector URL by default.
   browserOtelExporterEnabled: false
+  # Enable only after storing a registered team's ingestion API key in secrets.apiKeySecret.
+  selfTelemetryEnabled: false
   resources:
     requests:
       cpu: 250m
