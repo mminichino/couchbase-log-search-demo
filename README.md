@@ -1,6 +1,6 @@
 # Couchbase log analytics & traces demo
 
-GKE demo that generates scenario-driven structured logs, stores them in Couchbase, and replaces Kibana with **Grafana** dashboards plus **[Couchbase Traces](https://github.com/mminichino/couchbase-traces)** (`v1.1.1`) for log search, distributed traces, metrics, and sessions over Couchbase Search and SQL++.
+GKE demo that generates scenario-driven structured logs, stores them in Couchbase, and replaces Kibana with **Grafana** dashboards plus **[Couchbase Traces](https://github.com/mminichino/couchbase-traces)** (`v1.1.2`) for log search, distributed traces, metrics, and sessions over Couchbase Search and SQL++.
 
 Pipeline:
 - **Synthetic log pipeline:** Java generator → Logstash (TCP) → Kafka → Couchbase sink → `logs.app.events` (`events_fts` Search index + SQL++ / Analytics).
@@ -13,7 +13,7 @@ Full design: [`docs/implementation-plan.md`](docs/implementation-plan.md).
 
 | Surface | Role |
 | --- | --- |
-| Couchbase Traces | Log search, trace waterfall, metrics, dashboards, and alerts on Couchbase (`v1.1.1`, HTTPS Ingress) |
+| Couchbase Traces | Log search, trace waterfall, metrics, dashboards, and alerts on Couchbase (`v1.1.2`, HTTPS Ingress) |
 | Grafana | Explore + provisioned Logdemo dashboards over SQL++ |
 | Generator | Scenario-driven synthetic traffic (`make scenario name=…`) |
 
@@ -23,14 +23,14 @@ Default Kubernetes namespace: `logdemo` (overridable via `NAMESPACE`).
 
 ## Quick start
 
-Prerequisites: `gcloud`, `kubectl`, `helm`, Docker buildx (authenticated to `ghcr.io` to pull `ghcr.io/mminichino/couchbase-traces*:1.1.1`), Maven (Java 21), a GKE cluster from your Terraform config (with cert-manager and HAProxy Ingress available), and Artifact Registry / Secret Manager access.
+Prerequisites: `gcloud`, `kubectl`, `helm`, Docker buildx, Maven (Java 21), a GKE cluster from your Terraform config (with cert-manager and HAProxy Ingress available), and Artifact Registry / Secret Manager access.
 
 ```bash
 cp .env.example .env   # set TF_DIR, CLUSTER_NAME, TRACES_HOST, GRAFANA_HOST, COUCHBASE_UI_HOST
 # Cluster already exists? SKIP_TF=1 in .env or on the command line.
 make cluster SKIP_TF=1
 
-# Build Connect, generator, Grafana images and mirror Couchbase Traces v1.1.1 (linux/amd64) to Artifact Registry
+# Build Connect, generator, and Grafana images (Couchbase Traces pulls directly from public ghcr.io/mminichino)
 make images
 
 # Operators → platform → apps → couchbase-traces
@@ -70,7 +70,7 @@ Teardown releases: `make down`. Full destroy (releases, Ingress, IP release, ter
 | `charts/00-operators` | Strimzi, Couchbase Autonomous Operator, External Secrets |
 | `charts/10-platform` | Kafka, Connect, Couchbase cluster (`logs`, `otel`, `cbt_meta`), RBAC users, init Job, ExternalSecrets |
 | `charts/20-apps` | Logstash, generator, sink connector, Grafana, cert-manager Certificates, HAProxy Ingresses |
-| `charts/30-couchbase-traces` | Couchbase Traces `v1.1.1` (`cbt-setup` hook Job, `cbt-ingest`, `cbt-otel-collector`, `cbt-app`, Certificate, HAProxy Ingress) |
+| `charts/30-couchbase-traces` | Couchbase Traces `v1.1.2` (`cbt-setup` hook Job, `cbt-ingest`, `cbt-otel-collector`, `cbt-app`, Certificate, HAProxy Ingress) |
 | `infra/gke/` | Registry, optional reserved IPs, GSM secrets, IAM |
 | `generator/` | Java 21 Spring Boot simulator (Jib) |
 | `images/` | `kafka-connect-couchbase`, `grafana-couchbase` |
