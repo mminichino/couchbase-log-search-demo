@@ -34,10 +34,13 @@ secrets:
   apiKeyKey: api-key
   sessionSecret: cbt-session-secret
   sessionSecretKey: session-secret
+  # CBT_MASTER_KEY (32 bytes, 64 hex chars): encrypts stored connection/webhook/SSO secrets (required since v1.2.0).
+  masterKeySecret: cbt-master-key
+  masterKeyKey: master-key
 
 setup:
   enabled: true
-  image: couchbase-traces-ingest:1.1.2
+  image: couchbase-traces-ingest:1.2.2
   indexReplicas: 0
   waitTimeoutSeconds: 600
   resources:
@@ -49,7 +52,7 @@ setup:
 
 ingest:
   enabled: true
-  image: couchbase-traces-ingest:1.1.2
+  image: couchbase-traces-ingest:1.2.2
   replicas: 1
   port: 4320
   logsTtl: 24h
@@ -65,7 +68,7 @@ ingest:
 
 app:
   enabled: true
-  image: couchbase-traces:1.1.2
+  image: couchbase-traces:1.2.2
   replicas: 1
   appPort: 8080
   apiPort: 8000
@@ -84,7 +87,7 @@ app:
 
 otelCollector:
   enabled: true
-  image: couchbase-traces-otel-collector:1.1.2
+  image: couchbase-traces-otel-collector:1.2.2
   replicas: 1
   grpcPort: 4317
   httpPort: 4318
