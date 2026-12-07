@@ -112,5 +112,8 @@ secrets:
   - name: cbt-session-secret
     remoteKey: logdemo-cbt-session-secret
     secretKey: session-secret
+  - name: cbt-master-key
+    remoteKey: logdemo-cbt-master-key
+    secretKey: master-key
   - name: grafana-admin
     remoteKey: logdemo-grafana-admin-password

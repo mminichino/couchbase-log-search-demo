@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generate random values and create the eleven Secret Manager secrets.
+# Generate random values and create the twelve Secret Manager secrets.
 # Values are piped into gcloud and never written to disk or the repo.
 set -euo pipefail
 
@@ -16,6 +16,7 @@ SECRETS=(
   logdemo-cbt-ingest-token
   logdemo-cbt-api-key
   logdemo-cbt-session-secret
+  logdemo-cbt-master-key
   logdemo-grafana-admin-password
 )
 
@@ -27,8 +28,13 @@ rand_alnum() {
 rand_app() {
   openssl rand -base64 32 | tr -d '\n' | tr '+/' '-_' | tr -d '='
 }
+# Couchbase Traces CBT_MASTER_KEY: exactly 32 bytes as 64 hex characters (AES-256-GCM).
+rand_master_key() {
+  openssl rand -hex 32 | tr -d '\n'
+}
 rand_for() {
   case "$1" in
+    logdemo-cbt-master-key) rand_master_key ;;
     logdemo-cb-*|logdemo-cbt-*) rand_alnum ;;
     *) rand_app ;;
   esac

@@ -94,6 +94,11 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.secrets.sessionSecret }}
                   key: {{ .Values.secrets.sessionSecretKey | default "session-secret" }}
+            - name: CBT_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.masterKeySecret }}
+                  key: {{ .Values.secrets.masterKeyKey | default "master-key" }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ printf "http://cbt-otel-collector:%v" (.Values.otelCollector.httpPort | default 4318) | quote }}
             - name: OTEL_SERVICE_NAME

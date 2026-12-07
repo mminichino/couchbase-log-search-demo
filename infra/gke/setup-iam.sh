@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create GSA logdemo-eso, grant Secret Manager access on the eleven demo secrets only,
+# Create GSA logdemo-eso, grant Secret Manager access on the twelve demo secrets only,
 # and bind Workload Identity to a Kubernetes SA used by a namespace SecretStore.
 #
 # The cluster's existing ClusterSecretStore "gcsm-store" uses external-secrets-sa →
@@ -24,6 +24,7 @@ SECRETS=(
   logdemo-cbt-ingest-token
   logdemo-cbt-api-key
   logdemo-cbt-session-secret
+  logdemo-cbt-master-key
   logdemo-grafana-admin-password
 )
 
@@ -43,7 +44,7 @@ for name in "${SECRETS[@]}"; do
     --role="roles/secretmanager.secretAccessor" \
     --quiet >/dev/null
 done
-echo "Granted secretAccessor on eleven logdemo secrets"
+echo "Granted secretAccessor on twelve logdemo secrets"
 
 gcloud iam service-accounts add-iam-policy-binding "${GSA_EMAIL}" \
   --project="${PROJECT}" \

@@ -1,6 +1,6 @@
 # Couchbase log-search demo
 
-GKE demo in namespace `logdemo`: generator → Logstash → Kafka → Couchbase (`logs.app.events`) + OTLP → **Couchbase Traces** (`v1.1.2`, Search + SQL++ + OTLP) + **Grafana** (SQL++). Both Superset and the custom Next.js Discover MVP were removed; do not reintroduce them unless the user explicitly asks.
+GKE demo in namespace `logdemo`: generator → Logstash → Kafka → Couchbase (`logs.app.events`) + OTLP → **Couchbase Traces** (`v1.2.1`, Search + SQL++ + OTLP) + **Grafana** (SQL++). Both Superset and the custom Next.js Discover MVP were removed; do not reintroduce them unless the user explicitly asks.
 
 Canonical plan: `docs/implementation-plan.md`. Entry point: `README.md`.
 
@@ -24,9 +24,9 @@ Any material project change (charts, images, secrets, hosts, phases, Makefile, d
 ## Stack pins
 
 - Charts: `00-operators` (`logdemo-operators`) → `10-platform` (`logdemo-platform`) → `20-apps` (`logdemo-apps`) → `30-couchbase-traces` (`logdemo-traces`); Kafka `logdemo`; Couchbase `cb-logdemo` / `cb-logdemo-srv` (**3** Server pods by default)
-- Images: always `linux/amd64`; Grafana `12.4.15` + plugin `1.2.1`; Couchbase Traces `1.1.2` (`couchbase-traces`, `couchbase-traces-ingest`, `couchbase-traces-otel-collector` pulled directly from public `ghcr.io/mminichino/*:1.1.2`)
+- Images: always `linux/amd64`; Grafana `12.4.15` + plugin `1.2.1`; Couchbase Traces `1.2.1` (`couchbase-traces`, `couchbase-traces-ingest`, `couchbase-traces-otel-collector` pulled directly from public `ghcr.io/mminichino/*:1.2.1`)
 - Storage: `dynamic-rwo`
-- Secrets: eleven GSM names via `gcsm-store`; never commit values
+- Secrets: twelve GSM names via `gcsm-store`; never commit values
 - Hosts: set per environment (`ingress.host` / `TRACES_HOST`, `grafana.host` / `GRAFANA_HOST`, `couchbaseUi.host` / `COUCHBASE_UI_HOST`). Prefer `traces.<domain>`, `logdemo-grafana.<domain>`, and `logdemo-cb.<domain>` so they cannot collide with bare cluster monitoring names
 - Ingress: **`ingressClassName: haproxy`** + cert-manager self-signed Issuers (`logdemo-selfsigned`, `cbt-selfsigned`) + Certificates → TLS Secrets (`traces-tls`, `grafana-tls`, `couchbase-ui-tls`); DNS A → HAProxy LB IP; `haproxy.org/ssl-redirect-port: "443"`. Couchbase UI Ingress → `cb-logdemo-ui:8091` with Service annotation `haproxy.org/cookie-persistence` via CAO `adminConsoleServiceTemplate`. Do not use GCE ManagedCertificate for these apps. Do not enable CAO `exposedFeatures` unless asked.
 
