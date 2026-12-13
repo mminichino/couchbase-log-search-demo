@@ -16,7 +16,7 @@ jobs:
           version: v3.16.2
       - name: Lint charts
         run: |
-          for c in charts/00-operators charts/10-platform charts/20-apps; do
+          for c in charts/00-operators charts/10-platform charts/20-apps charts/30-couchbase-traces; do
             echo "helm lint $c"
             helm lint "$c"
           done

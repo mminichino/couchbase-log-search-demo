@@ -2,7 +2,7 @@
 
 Presenter walkthrough for the Couchbase log analytics & traces demo. Assumes the stack is already up (`make up`) and DNS points Couchbase Traces, Grafana, and the Couchbase UI at the HAProxy LoadBalancer IP (`make url`).
 
-Data is synthetic. Self-signed TLS will show a browser warning — proceed past it.
+Data is synthetic. TLS certificates are issued by Google Public CA and trusted by browsers (no warning).
 
 ## Before the audience arrives
 

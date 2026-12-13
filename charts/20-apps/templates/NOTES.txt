@@ -4,7 +4,7 @@ Grafana Service: grafana:{{ .Values.grafana.port | default 3000 }}
   Query sketches: docs/grafana-query-sketches.md
 {{- if .Values.grafana.host }}
   URL: {{ .Values.grafana.publicScheme | default "https" }}://{{ .Values.grafana.host }}
-  IngressClass: {{ .Values.ingress.className | default "haproxy" }} (cert-manager self-signed Secret {{ .Values.grafana.tlsSecretName | default "grafana-tls" }})
+  IngressClass: {{ .Values.ingress.className | default "haproxy" }} (cert-manager {{ .Values.ingress.issuerKind }}/{{ .Values.ingress.issuerName }}, Secret {{ .Values.grafana.tlsSecretName | default "grafana-tls" }})
   DNS A record must point at the HAProxy LoadBalancer IP (kubectl -n haproxy-ingress get svc).
 {{- else }}
   Port-forward: kubectl -n {{ .Release.Namespace }} port-forward svc/grafana {{ .Values.grafana.port | default 3000 }}:{{ .Values.grafana.port | default 3000 }}

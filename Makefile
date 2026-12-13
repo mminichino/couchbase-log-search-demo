@@ -22,10 +22,10 @@ CHARTS             := charts/00-operators charts/10-platform charts/20-apps char
 HELM_TIMEOUT       ?= 15m
 HELM_SSA_FLAGS     := $(shell helm upgrade --help 2>/dev/null | grep -q -- '--force-conflicts' && echo '--force-conflicts')
 
-.PHONY: help cluster images up down destroy status ui url scenario lint test
+.PHONY: help cluster tls images up down destroy status ui url scenario lint test
 
 help:
-	@echo "Targets: cluster images up down destroy status ui url scenario lint test"
+	@echo "Targets: cluster tls images up down destroy status ui url scenario lint test"
 	@echo "  TF_DIR=$(TF_DIR)"
 	@echo "  NAMESPACE=$(NAMESPACE)"
 	@echo "  REGISTRY=$(REGISTRY)"
@@ -47,6 +47,11 @@ endif
 	./infra/gke/create-ingress-ip.sh
 	./infra/gke/create-secrets.sh
 	./infra/gke/setup-iam.sh
+	./infra/gke/setup-public-ca.sh
+
+# Browser-trusted TLS: Google Public CA ClusterIssuer + Cloud DNS DNS-01 (idempotent).
+tls:
+	./infra/gke/setup-public-ca.sh
 
 # Always target linux/amd64 — Apple Silicon defaults to arm64 and GKE nodes reject it.
 PLATFORM ?= linux/amd64
@@ -120,6 +125,8 @@ url:
 	HOST=$$(kubectl -n "$(NAMESPACE)" get ingress traces -o jsonpath='{.spec.rules[0].host}' 2>/dev/null || true); \
 	CLASS=$$(kubectl -n "$(NAMESPACE)" get ingress traces -o jsonpath='{.spec.ingressClassName}' 2>/dev/null || true); \
 	CERT=$$(kubectl -n "$(NAMESPACE)" get certificate traces-tls -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true); \
+	ISS=$$(kubectl -n "$(NAMESPACE)" get certificate traces-tls -o jsonpath='{.spec.issuerRef.kind}/{.spec.issuerRef.name}' 2>/dev/null || true); \
+	echo "issuer: $${ISS:-n/a}"; \
 	echo "host: $${HOST:-unset}"; \
 	echo "ingressClassName: $${CLASS:-unset}"; \
 	echo "Certificate Ready: $${CERT:-n/a}"; \

@@ -22,8 +22,8 @@ spec:
   dnsNames:
     - {{ .Values.ingress.host | quote }}
   issuerRef:
-    name: {{ .Values.ingress.issuerName | default "cbt-selfsigned" }}
-    kind: Issuer
+    name: {{ .Values.ingress.issuerName | default "google-public-ca" | quote }}
+    kind: {{ .Values.ingress.issuerKind | default "ClusterIssuer" | quote }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
