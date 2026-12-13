@@ -47,24 +47,33 @@ run gcloud services enable publicca.googleapis.com --project="${PROJECT}"
 update_zone_policy() { # $1 = add | remove
   local tmp; tmp="$(mktemp)"
   gcloud dns managed-zones get-iam-policy "${DNS_ZONE}" --project="${PROJECT}" --format=json >"${tmp}"
-  python3 - "${tmp}" "$1" "${MEMBER}" "roles/dns.admin" <<'PY'
+  # Exit 10 = already in desired state (skip the write; callers may lack setIamPolicy).
+  local rc=0
+  python3 - "${tmp}" "$1" "${MEMBER}" "roles/dns.admin" <<'PY' || rc=$?
 import json, sys
 path, action, member, role = sys.argv[1:5]
 pol = json.load(open(path))
 bindings = pol.setdefault("bindings", [])
 b = next((x for x in bindings if x["role"] == role), None)
 if action == "add":
+    if b and member in b["members"]:
+        sys.exit(10)
     if b is None:
         b = {"role": role, "members": []}; bindings.append(b)
-    if member not in b["members"]:
-        b["members"].append(member)
-elif b and member in b["members"]:
+    b["members"].append(member)
+else:
+    if not (b and member in b["members"]):
+        sys.exit(10)
     b["members"].remove(member)
     if not b["members"]:
         bindings.remove(b)
 json.dump(pol, open(path, "w"))
 PY
-  gcloud dns managed-zones set-iam-policy "${DNS_ZONE}" --policy-file="${tmp}" --project="${PROJECT}" >/dev/null
+  if [[ "${rc}" == 0 ]]; then
+    gcloud dns managed-zones set-iam-policy "${DNS_ZONE}" --policy-file="${tmp}" --project="${PROJECT}" >/dev/null
+  elif [[ "${rc}" != 10 ]]; then
+    rm -f "${tmp}"; die "failed to compute zone IAM policy"
+  fi
   rm -f "${tmp}"
 }
 if [[ "${DRY_RUN}" == 1 ]]; then echo "[dry-run] would bind roles/dns.admin on zone ${DNS_ZONE} to ${MEMBER}"; else update_zone_policy add; fi
@@ -76,7 +85,7 @@ if kubectl get clusterissuer "${ISSUER_NAME}" >/dev/null 2>&1; then
   EAB_KEY_ID="$(kubectl get clusterissuer "${ISSUER_NAME}" -o jsonpath='{.spec.acme.externalAccountBinding.keyID}')"
 else
   [[ "${DRY_RUN}" == 1 ]] && { echo "[dry-run] would create EAB key and Secret ${EAB_SECRET}"; EAB_KEY_ID="<eab-key-id>"; } || {
-    EAB_JSON="$(gcloud publicca external-account-keys create --project="${PROJECT}" --format=json)"
+    EAB_JSON="$(gcloud publicca external-account-keys create --project="${PROJECT}" --format=json 2>/dev/null)"
     EAB_KEY_ID="$(printf '%s' "${EAB_JSON}" | python3 -c 'import json,sys; print(json.load(sys.stdin)["keyId"])')"
     printf '%s' "${EAB_JSON}" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["b64MacKey"])' \
       | kubectl -n "${CM_NAMESPACE}" create secret generic "${EAB_SECRET}" \
@@ -106,7 +115,6 @@ spec:
       keySecretRef:
         name: ${EAB_SECRET}
         key: secret
-      keyAlgorithm: HS256
     solvers:
       - dns01:
           cloudDNS:

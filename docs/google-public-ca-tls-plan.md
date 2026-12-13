@@ -58,7 +58,6 @@ spec:
     externalAccountBinding:
       keyID: <EAB key id>
       keySecretRef: { name: google-public-ca-eab, key: secret }
-      keyAlgorithm: HS256
     solvers:
       - dns01:
           cloudDNS: { project: <PROJECT>, hostedZoneName: <DNS_ZONE> }
