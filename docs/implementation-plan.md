@@ -10,7 +10,7 @@ The demo runs on GKE, generates logs with a scenario-driven Java simulator, and 
 - **Synthetic logs: simulate a system, not random lines.** A seeded simulator models five services handling user requests. Each request emits a correlated chain of structured JSON events through a real logging stack (SLF4J, Logback, logstash-logback-encoder). Injectable incident scenarios give the dashboards a story, and a backfill mode writes 48 hours of history so charts are full when the demo starts.
 - **Dashboards: Grafana OSS with the Couchbase data source plugin.** Grafana fits live operational views and Explore-style SQL++. The official plugin is community-supported and unsigned, so the image allows that plugin id. Apache Superset is out of scope.
 - **Search & observability UI: Couchbase Traces (`v1.3.0`).** Replaces the earlier custom Next.js Discover MVP. Deployed via dedicated Helm chart `charts/30-couchbase-traces` (`logdemo-traces`) with the full stack: UI/API (`cbt-app`), OTLP ingest (`cbt-ingest`), OpenTelemetry Collector (`cbt-otel-collector`), and a `pre-install,pre-upgrade` schema setup Job (`cbt-setup`). Pre-seeds both the `App Events` source (`logs.app.events` + `events_fts`) and the four OTel sources (`Logs`, `Traces`, `Metrics`, `Sessions` in `otel.default.*`). The Couchbase Web Console and SQL++ `SEARCH()` remain for power users.
-- **Access: Couchbase Traces, Grafana, and the Couchbase Web Console are public over HTTPS.** Each has an Ingress on the cluster’s **HAProxy** IngressClass, a cert-manager **self-signed** Certificate, and its own hostname (`<traces.host>`, `<grafana.host>`, `<couchbaseUi.host>`). Self-signed is acceptable for this demo (browsers warn). Couchbase Traces stores its teams, users, sessions, connections, sources, saved searches, and alerts in `cbt_meta.app.*`. Grafana uses its admin secret from Secret Manager. The console Ingress targets CAO Service `cb-logdemo-ui` with HAProxy cookie persistence on that Service; presenters sign in as **`demo-analyst`**, never Administrator. The generator API stays behind `kubectl port-forward` (`make ui`). Do not enable CAO `exposedFeatures` / LoadBalancer public networking for SDK clients unless explicitly requested. Do not use GCE `ManagedCertificate` for these apps.
+- **Access: Couchbase Traces, Grafana, and the Couchbase Web Console are public over HTTPS.** Each has an Ingress on the cluster’s **HAProxy** IngressClass, a cert-manager Certificate issued by the shared `ClusterIssuer` **`google-public-ca`** (Google Public CA via ACME, DNS-01 on Cloud DNS, set up by `infra/gke/setup-public-ca.sh`), and its own hostname (`<traces.host>`, `<grafana.host>`, `<couchbaseUi.host>`). Certificates are browser-trusted (see `docs/google-public-ca-tls-plan.md`; a self-signed fallback exists via `ingress.createSelfSignedIssuer` / `ingress.createIssuer`). Couchbase Traces stores its teams, users, sessions, connections, sources, saved searches, and alerts in `cbt_meta.app.*`. Grafana uses its admin secret from Secret Manager. The console Ingress targets CAO Service `cb-logdemo-ui` with HAProxy cookie persistence on that Service; presenters sign in as **`demo-analyst`**, never Administrator. The generator API stays behind `kubectl port-forward` (`make ui`). Do not enable CAO `exposedFeatures` / LoadBalancer public networking for SDK clients unless explicitly requested. Do not use GCE `ManagedCertificate` for these apps.
 - **Secrets: Google Secret Manager.** External Secrets Operator syncs them into the cluster through Workload Identity (`gcsm-store`). No secret value is stored in the repo.
 
 | Layer | Choice | Version to pin | Deployed by |
@@ -24,7 +24,7 @@ The demo runs on GKE, generates logs with a scenario-driven Java simulator, and 
 | Store and search | Couchbase Server Enterprise: data, index, query, search, analytics | 8.0.x | Couchbase Autonomous Operator 2.9.x (`10-platform`) |
 | Dashboards | Grafana OSS with [couchbase-datasource](https://www.couchbase.com/blog/grafana-couchbase-plugin-beta-released/) | Grafana 12.4.15, plugin 1.2.1 | custom image in Artifact Registry, `20-apps` |
 | Log search & OTel observability | [Couchbase Traces](https://github.com/mminichino/couchbase-traces) (`couchbase-traces`, `couchbase-traces-ingest`, `couchbase-traces-otel-collector`) | 1.3.0 | public images in `ghcr.io/mminichino`, `30-couchbase-traces` |
-| External access | HAProxy IngressClass + cert-manager self-signed Certificates; HTTP redirected to HTTPS | cert-manager and HAProxy on cluster | `20-apps` and `30-couchbase-traces` |
+| External access | HAProxy IngressClass + cert-manager Certificates from Google Public CA (`ClusterIssuer google-public-ca`); HTTP redirected to HTTPS | cert-manager and HAProxy on cluster | `20-apps` and `30-couchbase-traces` |
 
 ## Architecture
 
@@ -115,7 +115,7 @@ Deployed directly from public `ghcr.io/mminichino/*:1.3.0` multi-arch images:
 | `cbt-ingest` | Deployment + ClusterIP Service (`couchbase-traces-ingest:1.3.0`) | OTLP HTTP ingest on `:4320`, authenticated with `Bearer $CBT_INGEST_TOKEN` (`≥ 32` chars), writing to `otel.default.*` as `cbt-ingest` |
 | `cbt-app` | Deployment + ClusterIP Service (`couchbase-traces:1.3.0`) | UI + `/api/*` proxy on `:8080`, Express API on `:8000`, OpAMP server on `:4320`. Pre-seeds connection `Couchbase` (`cbt-query`) and 5 sources (`App Events`, `Logs`, `Traces`, `Metrics`, `Sessions`) via `DEFAULT_CONNECTIONS` and `DEFAULT_SOURCES` |
 | `cbt-otel-collector` | Deployment + ClusterIP Service (`couchbase-traces-otel-collector:1.3.0`) | OpAMP-supervised OpenTelemetry Collector (`:4317` gRPC, `:4318` HTTP, `:13133` health, `:8888` metrics) forwarding to `http://cbt-ingest:4320` |
-| `traces` Ingress + `traces-tls` Certificate | HAProxy Ingress + cert-manager self-signed Certificate (`cbt-selfsigned`) | Public HTTPS at `https://<traces.host>` → `cbt-app:8080` with SSL redirect on `:443` |
+| `traces` Ingress + `traces-tls` Certificate | HAProxy Ingress + cert-manager Certificate (`ClusterIssuer google-public-ca`) | Public HTTPS at `https://<traces.host>` → `cbt-app:8080` with SSL redirect on `:443` |
 
 **Upgrading Couchbase Traces:**
 - **From v1.1.x to v1.2.x:** requires `CBT_MASTER_KEY` (secret `cbt-master-key`, created by `infra/gke/create-secrets.sh`); production images refuse to start without it. On first start `cbt-app` migrates the `cbt_meta` schema from v6 to v7 automatically (re-encrypting stored connection secrets, rewriting team-name row filters to team ids, backfilling alert `runAs`). Older images refuse to start against the v7 schema, so a rollback requires restoring a `cbt_meta` backup.
@@ -138,6 +138,8 @@ couchbase-log-search-demo/
     create-ingress-ip.sh
     create-secrets.sh
     setup-iam.sh
+    setup-public-ca.sh     # ClusterIssuer google-public-ca (Google Public CA, DNS-01)
+    cleanup-public-ca.sh
   charts/
     00-operators/          # Strimzi, Couchbase Autonomous Operator, External Secrets
     10-platform/           # ExternalSecrets, Kafka, Connect, Couchbase (logs/otel/cbt_meta), users, init Job

@@ -108,5 +108,9 @@ ingress:
   # Leave empty until set via values or Helm --set (see Makefile TRACES_HOST).
   host: ""
   tlsSecretName: traces-tls
-  issuerName: cbt-selfsigned
-  createIssuer: true
+  # Certificates come from the ClusterIssuer created by infra/gke/setup-public-ca.sh
+  # (Google Public CA, ACME DNS-01 on Cloud DNS) so browsers trust them.
+  issuerKind: ClusterIssuer
+  issuerName: google-public-ca
+  # Set true (with issuerKind: Issuer, issuerName: cbt-selfsigned) to fall back to self-signed.
+  createIssuer: false

@@ -2,9 +2,15 @@ namespace: logdemo
 
 imageRegistry: us-central1-docker.pkg.dev/couchbase-se/logdemo
 
-# Shared Ingress: cluster HAProxy + cert-manager self-signed TLS (not GCE ManagedCertificate).
+# Shared Ingress: cluster HAProxy + cert-manager TLS (not GCE ManagedCertificate).
+# Certificates are issued by the ClusterIssuer created by infra/gke/setup-public-ca.sh
+# (Google Public CA, ACME DNS-01 on Cloud DNS) so browsers trust them.
 ingress:
   className: haproxy
+  issuerKind: ClusterIssuer
+  issuerName: google-public-ca
+  # Set true (with issuerKind: Issuer, issuerName: logdemo-selfsigned) to fall back to self-signed.
+  createSelfSignedIssuer: false
 
 # Couchbase Web Console (CAO Service cb-logdemo-ui). Cookie stickiness is on that Service.
 couchbaseUi:

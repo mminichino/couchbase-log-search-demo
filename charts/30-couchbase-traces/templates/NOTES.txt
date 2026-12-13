@@ -5,7 +5,7 @@ Services:
   OTel Collector: cbt-otel-collector:{{ .Values.otelCollector.grpcPort | default 4317 }} (gRPC), :{{ .Values.otelCollector.httpPort | default 4318 }} (HTTP)
 {{- if and .Values.ingress.enabled .Values.ingress.host }}
 Public URL: https://{{ .Values.ingress.host }}
-IngressClass: {{ .Values.ingress.className | default "haproxy" }} (cert-manager TLS Secret {{ .Values.ingress.tlsSecretName | default "traces-tls" }})
+IngressClass: {{ .Values.ingress.className | default "haproxy" }} (cert-manager {{ .Values.ingress.issuerKind }}/{{ .Values.ingress.issuerName }}, Secret {{ .Values.ingress.tlsSecretName | default "traces-tls" }})
 {{- else }}
 Port-forward: kubectl -n {{ .Release.Namespace }} port-forward svc/cbt-app {{ .Values.app.appPort | default 8080 }}:{{ .Values.app.appPort | default 8080 }}
 {{- end }}

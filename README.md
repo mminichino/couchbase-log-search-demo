@@ -17,7 +17,7 @@ Full design: [`docs/implementation-plan.md`](docs/implementation-plan.md).
 | Grafana | Explore + provisioned Logdemo dashboards over SQL++ |
 | Generator | Scenario-driven synthetic traffic (`make scenario name=…`) |
 
-TLS uses **cert-manager self-signed** certificates on the cluster **HAProxy** Ingress (`ingressClassName: haproxy`). Browsers will warn on the certificate. Point Couchbase Traces, Grafana, and Couchbase UI DNS A records at the HAProxy LoadBalancer IP (`make url` prints the live values for your cluster).
+TLS uses **browser-trusted certificates from Google Public CA** (cert-manager ACME `ClusterIssuer` `google-public-ca`, DNS-01 on Cloud DNS) on the cluster **HAProxy** Ingress (`ingressClassName: haproxy`). One-time setup per cluster: `make tls` (`infra/gke/setup-public-ca.sh`; also run by `make cluster`) before `make up`. Hostnames must be inside your public Cloud DNS zone (`DNS_ZONE`, default `usc1-demo-gcp-unix-us-com`). Plan and rollback: `docs/google-public-ca-tls-plan.md`. Point Couchbase Traces, Grafana, and Couchbase UI DNS A records at the HAProxy LoadBalancer IP (`make url` prints the live values for your cluster).
 
 Default Kubernetes namespace: `logdemo` (overridable via `NAMESPACE`).
 
@@ -69,7 +69,7 @@ Teardown releases: `make down`. Full destroy (releases, Ingress, IP release, ter
 | --- | --- |
 | `charts/00-operators` | Strimzi, Couchbase Autonomous Operator, External Secrets |
 | `charts/10-platform` | Kafka, Connect, Couchbase cluster (`logs`, `otel`, `cbt_meta`), RBAC users, init Job, ExternalSecrets |
-| `charts/20-apps` | Logstash, generator, sink connector, Grafana, cert-manager Certificates, HAProxy Ingresses |
+| `charts/20-apps` | Logstash, generator, sink connector, Grafana, cert-manager Certificates (Google Public CA), HAProxy Ingresses |
 | `charts/30-couchbase-traces` | Couchbase Traces `v1.3.0` (`cbt-setup` hook Job, `cbt-ingest`, `cbt-otel-collector`, `cbt-app`, Certificate, HAProxy Ingress) |
 | `infra/gke/` | Registry, optional reserved IPs, GSM secrets, IAM |
 | `generator/` | Java 21 Spring Boot simulator (Jib) |
